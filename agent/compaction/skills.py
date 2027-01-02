@@ -10,6 +10,7 @@ verbatim user quotes, the session-history recovery footer, the session-log instr
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Iterator, Sequence
 from typing import Any
 
@@ -263,10 +264,16 @@ def _is_name_flank(ch: str) -> bool:
 
     Letters (including accented ones, so "gitár" does not mention
     "git"), digits, ``_`` and ``-`` flank; punctuation and space do
-    not. CJK ideographs and kana do not flank either: those scripts
-    are written without spaces, so "请使用git继续" still names "git".
+    not. Combining marks flank too: one directly before the name
+    belongs to the preceding letter (the decomposed spelling of
+    "légit" puts U+0301 right before "git"), and one directly after
+    extends the name's last letter. CJK ideographs and kana do not
+    flank either: those scripts are written without spaces, so
+    "请使用git继续" still names "git".
     """
     if ch in "_-":
+        return True
+    if unicodedata.category(ch).startswith("M"):
         return True
     if not ch.isalnum():
         return False
@@ -286,9 +293,13 @@ def _skill_mentioned(skill: str, tail_user_texts: list[str]) -> bool:
     ``_is_name_flank``), so "digital" does not mention "git", "pdfs"
     does not mention "pdf", and "git-workflow" mentions neither "git"
     nor "workflow" — while "use GIT again", "PDF, please", "/git"
-    and "请使用git继续" still count.
+    and "请使用git继续" still count. Both sides are NFC-normalized
+    first, so canonically equivalent spellings ("légit" composed or
+    decomposed) match identically.
     """
-    for text in tail_user_texts:
+    skill = unicodedata.normalize("NFC", skill)
+    for raw_text in tail_user_texts:
+        text = unicodedata.normalize("NFC", raw_text)
         start = text.find(skill)
         while start != -1:
             end = start + len(skill)

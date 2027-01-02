@@ -10,6 +10,7 @@ replace the slice with one summary row.
 from __future__ import annotations
 
 import json
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -229,9 +230,13 @@ def test_protected_skills_follow_the_recent_or_tail_rule(evts: list[Event], data
         # word: "digital" does not mention "git", "pdfs" does not
         # mention "pdf", "git-workflow" does not mention "git", and
         # "gitár" does not mention "git" — but CJK/kana flanks are
-        # boundaries, so "请使用git继续" does mention "git".
+        # boundaries, so "请使用git继续" does mention "git". Matching is
+        # NFC-normalized and combining marks flank, so the decomposed
+        # spelling of "légit" behaves like the composed one.
         def flank(ch: str) -> bool:
             if ch in "_-":
+                return True
+            if unicodedata.category(ch).startswith("M"):
                 return True
             if not ch.isalnum():
                 return False
@@ -243,7 +248,9 @@ def test_protected_skills_follow_the_recent_or_tail_rule(evts: list[Event], data
                 or "\U00020000" <= ch <= "\U0002fa1f"
             )
 
-        for t in tail_user_texts:
+        name = unicodedata.normalize("NFC", name)
+        for raw_t in tail_user_texts:
+            t = unicodedata.normalize("NFC", raw_t)
             start = t.find(name)
             while start != -1:
                 end = start + len(name)
@@ -283,6 +290,8 @@ def test_tail_mention_must_be_the_whole_skill_name() -> None:
         ("my_skill", "run my_skill2 please", False),
         ("git", "/git please", True),
         ("git", "gitár notes", False),
+        ("git", "légit", False),
+        ("git", unicodedata.normalize("NFD", "légit"), False),
         ("git", "请使用git继续", True),
         ("git", "gitを使って", True),
     ]
